@@ -1,0 +1,5 @@
+# Uniquement pour (re)entrainer le modele avec train_ebm.py
+interpret>=0.6
+scikit-learn
+pandas
+numpy

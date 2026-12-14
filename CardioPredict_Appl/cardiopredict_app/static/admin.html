@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>CardioPredict Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; }
+        .gradient-header { background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%); }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <header class="gradient-header text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+            <div>
+                <h1 class="text-xl font-extrabold tracking-tight">CardioPredict AI — Administration</h1>
+                <p class="text-xs text-cyan-100">Base de données des évaluations (accès réservé)</p>
+            </div>
+            <button id="logoutBtn" onclick="logout()" class="hidden text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-lg font-semibold">Se déconnecter</button>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+
+        <!-- Connexion -->
+        <section id="loginBox" class="max-w-md mx-auto bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-3">
+            <h2 class="text-base font-bold">Connexion administrateur</h2>
+            <p class="text-xs text-slate-500">Saisissez le jeton secret (affiché au premier lancement du serveur ou défini dans <code>CARDIO_ADMIN_TOKEN</code>).</p>
+            <input id="tokenInput" type="password" autocomplete="off" placeholder="Jeton administrateur" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none" onkeydown="if(event.key==='Enter')login()">
+            <p id="loginError" class="hidden text-xs text-rose-700"></p>
+            <button onclick="login()" class="w-full py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl text-sm">Se connecter</button>
+        </section>
+
+        <!-- Tableau de bord -->
+        <section id="dashboard" class="hidden space-y-6">
+
+            <div id="stats" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+                <div class="flex flex-wrap gap-3 justify-between items-center border-b pb-3">
+                    <h2 class="text-base font-bold">Évaluations enregistrées</h2>
+                    <div class="flex flex-wrap gap-2 text-xs">
+                        <button onclick="downloadExport('csv')" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-semibold">Exporter CSV</button>
+                        <button onclick="downloadExport('json')" class="px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg font-semibold">Exporter JSON</button>
+                        <button onclick="refresh()" class="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg font-semibold">Actualiser</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto max-h-[32rem] overflow-y-auto border border-slate-200 rounded-xl">
+                    <table class="min-w-full text-xs">
+                        <thead class="bg-slate-100 text-slate-600 sticky top-0">
+                            <tr>
+                                <th class="text-left p-2">Date (UTC)</th>
+                                <th class="text-left p-2">Code</th>
+                                <th class="text-left p-2">Sexe</th>
+                                <th class="text-left p-2">Âge</th>
+                                <th class="text-left p-2">IMC</th>
+                                <th class="text-left p-2">Risque</th>
+                                <th class="text-left p-2">Niveau</th>
+                                <th class="text-left p-2">Résultat réel (suivi)</th>
+                                <th class="p-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="dbBody"></tbody>
+                    </table>
+                </div>
+                <div class="flex items-center justify-between text-xs text-slate-500">
+                    <span id="countInfo"></span>
+                    <button id="moreBtn" onclick="loadMore()" class="hidden px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-lg font-semibold">Charger plus</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const $ = id => document.getElementById(id);
+        const LEVEL_FR = {low:'Faible', moderate:'Modéré', high:'Élevé'};
+        const PAGE = 200;
+        let token = '', records = [], total = 0;
+
+        function getStoredToken() { try { return sessionStorage.getItem('cardio_admin') || ''; } catch (e) { return ''; } }
+        function setStoredToken(t) { try { t ? sessionStorage.setItem('cardio_admin', t) : sessionStorage.removeItem('cardio_admin'); } catch (e) {} }
+
+        async function api(path, opts = {}) {
+            const res = await fetch(path, { ...opts, headers: { 'X-Admin-Token': token, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+            if (res.status === 401) { logout(); throw new Error('unauthorized'); }
+            return res;
+        }
+
+        async function login() {
+            token = $('tokenInput').value.trim() || token;
+            const err = $('loginError'); err.classList.add('hidden');
+            try {
+                const res = await fetch('/api/admin/stats', { headers: { 'X-Admin-Token': token } });
+                if (res.status === 429) throw new Error('Trop de tentatives. Réessayez dans une minute.');
+                if (!res.ok) throw new Error('Jeton incorrect.');
+                setStoredToken(token);
+                $('tokenInput').value = '';
+                $('loginBox').classList.add('hidden');
+                $('dashboard').classList.remove('hidden');
+                $('logoutBtn').classList.remove('hidden');
+                await refresh();
+            } catch (e) {
+                token = '';
+                err.textContent = e.message || 'Erreur de connexion.'; err.classList.remove('hidden');
+            }
+        }
+        function logout() {
+            token = ''; setStoredToken('');
+            $('dashboard').classList.add('hidden'); $('logoutBtn').classList.add('hidden');
+            $('loginBox').classList.remove('hidden');
+        }
+
+        async function refresh() {
+            const s = await (await api('/api/admin/stats')).json();
+            const chip = (label, value) => `<div class="bg-white border border-slate-200 rounded-xl p-4"><div class="text-xs text-slate-500">${label}</div><div class="text-2xl font-extrabold mt-1">${value}</div></div>`;
+            const lv = s.levels || {}, oc = s.outcomes || {};
+            $('stats').innerHTML =
+                chip('Évaluations', s.total) +
+                chip('Risque moyen prédit', (s.mean_probability * 100).toFixed(1) + ' %') +
+                chip('Risque élevé / modéré / faible', `${lv.high || 0} / ${lv.moderate || 0} / ${lv.low || 0}`) +
+                chip('Suivi renseigné (oui / non)', `${oc.yes || 0} / ${oc.no || 0}`);
+            records = []; total = 0;
+            await loadMore();
+        }
+
+        async function loadMore() {
+            const d = await (await api(`/api/admin/records?limit=${PAGE}&offset=${records.length}`)).json();
+            total = d.total; records = records.concat(d.records);
+            renderTable();
+        }
+
+        function td(text, cls) { const c = document.createElement('td'); c.className = 'p-2 ' + (cls || ''); c.textContent = text; return c; }
+
+        function renderTable() {
+            const body = $('dbBody'); body.textContent = '';
+            records.forEach(r => {
+                const tr = document.createElement('tr'); tr.className = 'border-t border-slate-100 hover:bg-slate-50';
+                tr.appendChild(td(r.created_at.replace('T', ' ').replace('+00:00', '')));
+                tr.appendChild(td(r.participant_code || '—'));
+                tr.appendChild(td(r.sex === 'Male' ? 'Homme' : 'Femme'));
+                tr.appendChild(td(r.age_category));
+                tr.appendChild(td(r.bmi));
+                tr.appendChild(td((r.probability * 100).toFixed(1) + ' %', 'font-semibold'));
+                tr.appendChild(td(LEVEL_FR[r.risk_level] || r.risk_level));
+
+                const tdSel = document.createElement('td'); tdSel.className = 'p-2';
+                const sel = document.createElement('select'); sel.className = 'border border-slate-300 rounded p-1 text-xs bg-white';
+                [['unknown', 'Inconnu'], ['yes', 'Maladie cardiaque'], ['no', 'Pas de maladie']].forEach(([v, t]) => {
+                    const o = document.createElement('option'); o.value = v; o.textContent = t; if (r.observed_outcome === v) o.selected = true; sel.appendChild(o);
+                });
+                sel.addEventListener('change', async () => {
+                    const res = await api(`/api/admin/records/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: JSON.stringify({ observed_outcome: sel.value }) });
+                    if (res.ok) { r.observed_outcome = sel.value; refreshStatsOnly(); } else { alert('Mise à jour impossible.'); sel.value = r.observed_outcome; }
+                });
+                tdSel.appendChild(sel); tr.appendChild(tdSel);
+
+                const tdDel = document.createElement('td'); tdDel.className = 'p-2';
+                const del = document.createElement('button'); del.textContent = 'Supprimer'; del.className = 'text-rose-600 hover:underline';
+                del.addEventListener('click', async () => {
+                    if (!confirm('Supprimer définitivement cette évaluation ?')) return;
+                    const res = await api(`/api/admin/records/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+                    if (res.ok) refresh(); else alert('Suppression impossible.');
+                });
+                tdDel.appendChild(del); tr.appendChild(tdDel);
+                body.appendChild(tr);
+            });
+            if (!records.length) {
+                const tr = document.createElement('tr'), c = document.createElement('td');
+                c.colSpan = 9; c.className = 'p-4 text-center text-slate-400 italic'; c.textContent = 'Aucune évaluation enregistrée pour le moment.';
+                tr.appendChild(c); body.appendChild(tr);
+            }
+            $('countInfo').textContent = `${records.length} affichée(s) sur ${total}`;
+            $('moreBtn').classList.toggle('hidden', records.length >= total);
+        }
+
+        async function refreshStatsOnly() {
+            const s = await (await api('/api/admin/stats')).json(), oc = s.outcomes || {};
+            const cards = $('stats').children;
+            if (cards[3]) cards[3].querySelector('div:last-child').textContent = `${oc.yes || 0} / ${oc.no || 0}`;
+        }
+
+        async function downloadExport(kind) {
+            const res = await api(`/api/admin/export.${kind}`);
+            if (!res.ok) { alert('Export impossible.'); return; }
+            const blob = await res.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `cardiopredict_${new Date().toISOString().slice(0, 10)}.${kind}`;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const t = getStoredToken();
+            if (t) { token = t; $('tokenInput').value = t; login(); }
+        });
+    </script>
+</body>
+</html>

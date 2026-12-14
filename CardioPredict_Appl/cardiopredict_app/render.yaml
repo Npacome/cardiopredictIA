@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: cardiopredict
+    runtime: python
+    plan: starter            # disque persistant => plan payant (le plan free efface la base a chaque redemarrage)
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 2 -b 0.0.0.0:$PORT app:app
+    healthCheckPath: /api/model
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: CARDIO_ADMIN_TOKEN
+        generateValue: true   # mot de passe admin genere, visible dans Dashboard > Environment
+      - key: CARDIO_DATA_DIR
+        value: /var/data
+    disk:
+      name: cardio-data
+      mountPath: /var/data
+      sizeGB: 1

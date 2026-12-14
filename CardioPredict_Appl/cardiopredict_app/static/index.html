@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CardioPredict AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: 1px solid #e2e8f0; }
+        .gradient-header { background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%); }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <header class="gradient-header text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center space-x-3">
+            <div class="p-2 bg-white/10 rounded-xl">
+                <i data-lucide="activity" class="w-8 h-8 text-cyan-300"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tight">CardioPredict AI</h1>
+                <p class="text-xs text-cyan-100">Évaluation du risque cardiovasculaire par modèle EBM (Explainable Boosting Machine)</p>
+            </div>
+        </div>
+    </header>
+
+    <div id="modelBanner" class="hidden"></div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+        <!-- Formulaire -->
+        <div class="lg:col-span-7 space-y-6">
+            <div class="glass-card rounded-2xl p-6 shadow-sm">
+                <div class="border-b border-slate-100 pb-4 mb-6 flex flex-wrap gap-3 justify-between items-center">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="clipboard-list" class="text-sky-600"></i> Formulaire Clinique & Comportemental
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-1">Renseignez vos données pour estimer votre probabilité de maladie cardiaque.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="loadExampleProfile('high')" class="text-xs bg-rose-50 text-rose-700 hover:bg-rose-100 px-2.5 py-1 rounded-lg font-semibold border border-rose-200">Exemple Risque Élevé</button>
+                        <button type="button" onclick="loadExampleProfile('low')" class="text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 px-2.5 py-1 rounded-lg font-semibold border border-emerald-200">Exemple Risque Faible</button>
+                    </div>
+                </div>
+
+                <form id="predictionForm" onsubmit="calculateRisk(event)" class="space-y-6">
+
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1">
+                            <i data-lucide="user" class="w-4 h-4"></i> 1. Mensurations & Démographie
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Sex">Sexe biologique</label>
+                                <select id="Sex" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="Female">Femme</option>
+                                    <option value="Male">Homme</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Age_Category">Tranche d'Âge</label>
+                                <select id="Age_Category" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="18-24">18-24 ans</option>
+                                    <option value="25-29">25-29 ans</option>
+                                    <option value="30-34">30-34 ans</option>
+                                    <option value="35-39">35-39 ans</option>
+                                    <option value="40-44">40-44 ans</option>
+                                    <option value="45-49">45-49 ans</option>
+                                    <option value="50-54">50-54 ans</option>
+                                    <option value="55-59">55-59 ans</option>
+                                    <option value="60-64">60-64 ans</option>
+                                    <option value="65-69" selected>65-69 ans</option>
+                                    <option value="70-74">70-74 ans</option>
+                                    <option value="75-79">75-79 ans</option>
+                                    <option value="80+">80 ans et plus</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Height_cm">Taille (cm)</label>
+                                <input type="number" id="Height_cm" value="172" min="120" max="220" required oninput="updateBMI()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Weight_kg">Poids (kg)</label>
+                                <input type="number" id="Weight_kg" value="88" min="30" max="250" step="0.1" required oninput="updateBMI()" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                            </div>
+                        </div>
+                        <div class="mt-3 p-3 bg-slate-100 rounded-xl flex justify-between items-center border border-slate-200">
+                            <span class="text-xs font-semibold text-slate-600">Calcul Automatique du BMI (IMC) :</span>
+                            <span id="bmiDisplay" class="text-sm font-bold text-amber-600">--</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1">
+                            <i data-lucide="heart-pulse" class="w-4 h-4"></i> 2. État Clinique & Santé
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="General_Health">Santé Générale Perçue</label>
+                                <select id="General_Health" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="Excellent">Excellente</option>
+                                    <option value="Very Good">Très bonne</option>
+                                    <option value="Good" selected>Bonne</option>
+                                    <option value="Fair">Moyenne</option>
+                                    <option value="Poor">Mauvaise</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Diabetes">Statut Diabète</label>
+                                <select id="Diabetes" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="No" selected>Non</option>
+                                    <option value="Yes">Oui (Diabétique)</option>
+                                    <option value="No, pre-diabetes or borderline">Pré-diabète / Limite</option>
+                                    <option value="Yes, but female told only during pregnancy">Diabète gestationnel uniquement</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Arthritis">Arthrite</label>
+                                <select id="Arthritis" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="No" selected>Non</option>
+                                    <option value="Yes">Oui</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Depression">Dépression Diagnostiquée</label>
+                                <select id="Depression" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="No" selected>Non</option>
+                                    <option value="Yes">Oui</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1">
+                            <i data-lucide="utensils" class="w-4 h-4"></i> 3. Mode de Vie & Alimentation
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Exercise">Exercice Physique Régulier</label>
+                                <select id="Exercise" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="Yes">Oui (Actif)</option>
+                                    <option value="No" selected>Non (Sédentaire)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Smoking_History">Historique de Tabagisme</label>
+                                <select id="Smoking_History" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                                    <option value="Yes" selected>Oui (Fumeur / Ex-fumeur)</option>
+                                    <option value="No">Non (Non-fumeur)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Fruit_Consumption">Fruits (fois / mois)</label>
+                                <input type="number" id="Fruit_Consumption" value="10" min="0" max="120" required class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="Green_Vegetables_Consumption">Légumes Verts (fois / mois)</label>
+                                <input type="number" id="Green_Vegetables_Consumption" value="8" min="0" max="120" required class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-medium text-slate-700 mb-1" for="FriedPotato_Consumption">Frites / Fritures (fois / mois)</label>
+                                <input type="number" id="FriedPotato_Consumption" value="15" min="0" max="120" required class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Consentement / enregistrement -->
+                    <div class="p-4 bg-sky-50 border border-sky-200 rounded-xl space-y-3">
+                        <h3 class="text-xs font-bold text-sky-900 uppercase tracking-wider flex items-center gap-1">
+                            <i data-lucide="database" class="w-4 h-4"></i> 4. Participation à l'étude (facultatif)
+                        </h3>
+                        <label class="flex items-start gap-2 text-xs text-slate-700">
+                            <input type="checkbox" id="consentBox" class="mt-0.5">
+                            <span>J'accepte que mes réponses et le résultat de la prédiction soient <strong>enregistrés de façon anonyme</strong> dans une base de données à des fins de recherche. Sans cette case cochée, <strong>rien n'est enregistré</strong>.</span>
+                        </label>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1" for="participantCode">Code participant (facultatif, sans nom ni identité)</label>
+                            <input type="text" id="participantCode" maxlength="30" placeholder="ex : P-001" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <p id="formError" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2.5"></p>
+
+                    <button id="submitBtn" type="submit" class="w-full py-4 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-400 text-white font-bold rounded-xl shadow-lg transition duration-200 flex items-center justify-center gap-2 text-base">
+                        <i data-lucide="cpu" class="w-5 h-5"></i> <span id="submitLabel">Calculer le Pourcentage de Risque</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Résultats -->
+        <div class="lg:col-span-5 space-y-6">
+
+            <div class="glass-card rounded-2xl p-6 shadow-sm text-center">
+                <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Probabilité estimée de maladie cardiaque</h2>
+
+                <div class="relative w-56 h-28 mx-auto my-4">
+                    <canvas id="riskGauge"></canvas>
+                    <div class="absolute inset-x-0 bottom-0 flex flex-col items-center">
+                        <span id="riskPercentage" class="text-4xl font-extrabold text-slate-800 leading-none">--%</span>
+                    </div>
+                </div>
+                <span id="riskBadge" class="inline-block text-xs font-semibold px-3 py-1 rounded-full bg-slate-200 text-slate-700">En attente</span>
+
+                <p id="riskSummary" class="text-xs text-slate-600 leading-relaxed mt-3">
+                    Cliquez sur « Calculer le Pourcentage de Risque » pour obtenir votre analyse.
+                </p>
+                <p id="riskBaseline" class="text-xs text-slate-400 mt-1"></p>
+                <p id="saveStatus" class="hidden text-xs mt-3 px-3 py-2 rounded-lg"></p>
+            </div>
+
+            <div class="glass-card rounded-2xl p-6 shadow-sm">
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2 border-b pb-3">
+                    <i data-lucide="bar-chart-3" class="text-sky-600"></i> Pourquoi ce résultat ?
+                </h3>
+                <p class="text-xs text-slate-500 mt-3">Contribution de chaque variable (en log-odds) par rapport à un profil moyen de la population. Rouge = augmente le risque, vert = le diminue.</p>
+                <div class="relative h-80 mt-3">
+                    <canvas id="contribChart"></canvas>
+                </div>
+                <p id="contribEmpty" class="text-xs text-slate-400 italic mt-2">Les contributions apparaîtront après le calcul.</p>
+            </div>
+
+            <div class="glass-card rounded-2xl p-6 shadow-sm space-y-4">
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2 border-b pb-3">
+                    <i data-lucide="heart-handshake" class="text-sky-600"></i> Conseils & Recommandations
+                </h3>
+                <div id="adviceList" class="space-y-3 text-xs">
+                    <p class="text-slate-400 italic">Vos conseils personnalisés s'afficheront ici après le calcul.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-slate-900 border-t border-slate-800 text-slate-400 py-6 text-center text-xs mt-12 space-y-1">
+        <p>CardioPredict AI © 2026 — Université Virtuelle de Côte d'Ivoire (UVCI)</p>
+        <p class="text-slate-500">Auteur : <span class="text-slate-300 font-medium">Nana Pacôme Bienvenu</span> • Encadreur : <span class="text-slate-300 font-medium">Dr EKRA Sylveste Placide</span></p>
+        <p class="text-slate-500 px-4">Outil pédagogique : ce résultat est une estimation statistique et ne constitue pas un diagnostic médical. Consultez un professionnel de santé.</p>
+    </footer>
+
+    <script>
+        const AGE_IDS = ['Sex','Age_Category','Height_cm','Weight_kg','General_Health','Diabetes','Arthritis',
+                         'Depression','Exercise','Smoking_History','Fruit_Consumption',
+                         'Green_Vegetables_Consumption','FriedPotato_Consumption'];
+        const NUMERIC_IDS = ['Height_cm','Weight_kg','Fruit_Consumption','Green_Vegetables_Consumption','FriedPotato_Consumption'];
+        const LEVEL_FR = {low:'Risque Faible', moderate:'Risque Modéré', high:'Risque Élevé'};
+        const $ = id => document.getElementById(id);
+        let gaugeChart = null, contribChart = null;
+
+        /* ---------- IMC ---------- */
+        function bmiCategory(bmi) {
+            if (bmi < 18.5) return ['Insuffisance pondérale', 'text-amber-500'];
+            if (bmi < 25) return ['Poids normal', 'text-emerald-600'];
+            if (bmi < 30) return ['Surpoids', 'text-amber-600'];
+            return ['Obésité', 'text-rose-600'];
+        }
+        function updateBMI() {
+            const h = parseFloat($('Height_cm').value) / 100, w = parseFloat($('Weight_kg').value), el = $('bmiDisplay');
+            if (!(h > 0 && w > 0)) { el.textContent = '--'; return; }
+            const bmi = w / (h * h), [cat, cls] = bmiCategory(bmi);
+            el.textContent = `${bmi.toFixed(2)} kg/m² (${cat})`;
+            el.className = `text-sm font-bold ${cls}`;
+        }
+
+        /* ---------- Jauge ---------- */
+        function initGauge(pct = 0, level = 'low') {
+            if (gaugeChart) gaugeChart.destroy();
+            const color = level === 'low' ? '#10b981' : level === 'moderate' ? '#f59e0b' : '#e11d48';
+            gaugeChart = new Chart($('riskGauge').getContext('2d'), {
+                type: 'doughnut',
+                data: { datasets: [{ data: [pct, 100 - pct], backgroundColor: [color, '#e2e8f0'], borderWidth: 0 }] },
+                options: { rotation: -90, circumference: 180, cutout: '78%',
+                           plugins: { tooltip: { enabled: false }, legend: { display: false } },
+                           responsive: true, maintainAspectRatio: false, animation: { duration: 400 } }
+            });
+        }
+
+        /* ---------- Exemples (jamais enregistrés) ---------- */
+        function loadExampleProfile(type) {
+            const p = type === 'high'
+                ? { Sex:'Male', Age_Category:'70-74', Height_cm:170, Weight_kg:98, General_Health:'Poor', Diabetes:'Yes',
+                    Arthritis:'Yes', Depression:'No', Exercise:'No', Smoking_History:'Yes',
+                    Fruit_Consumption:2, Green_Vegetables_Consumption:1, FriedPotato_Consumption:20 }
+                : { Sex:'Female', Age_Category:'30-34', Height_cm:165, Weight_kg:60, General_Health:'Excellent', Diabetes:'No',
+                    Arthritis:'No', Depression:'No', Exercise:'Yes', Smoking_History:'No',
+                    Fruit_Consumption:30, Green_Vegetables_Consumption:25, FriedPotato_Consumption:2 };
+            Object.entries(p).forEach(([k, v]) => { $(k).value = v; });
+            updateBMI();
+            calculateRisk(null, true);
+        }
+
+        /* ---------- Appel au serveur ---------- */
+        function showError(msg) {
+            const el = $('formError');
+            if (!msg) { el.classList.add('hidden'); return; }
+            el.textContent = msg; el.classList.remove('hidden');
+        }
+
+        async function calculateRisk(e, isExample = false) {
+            if (e) e.preventDefault();
+            showError(null);
+            const inputs = {};
+            AGE_IDS.forEach(id => { inputs[id] = NUMERIC_IDS.includes(id) ? parseFloat($(id).value) : $(id).value; });
+            const payload = {
+                inputs,
+                consent: isExample ? false : $('consentBox').checked,   // un exemple n'est jamais enregistré
+                participant_code: $('participantCode').value.trim()
+            };
+            const btn = $('submitBtn'), label = $('submitLabel');
+            btn.disabled = true; label.textContent = 'Calcul en cours…';
+            try {
+                const res = await fetch('/api/predict', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { showError(data.error || `Erreur du serveur (${res.status}).`); return; }
+                renderResult(data, inputs, isExample);
+            } catch (err) {
+                showError("Impossible de joindre le serveur. Lancez l'application avec « python app.py » et ouvrez http://127.0.0.1:5000 (et non le fichier HTML directement).");
+            } finally {
+                btn.disabled = false; label.textContent = 'Calculer le Pourcentage de Risque';
+            }
+        }
+
+        function renderResult(d, inputs, isExample) {
+            const pct = d.probability * 100, level = d.risk_level;
+            initGauge(pct, level);
+            $('riskPercentage').textContent = pct < 10 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`;
+
+            const styles = {
+                low: ['bg-emerald-100 text-emerald-800', 'text-emerald-700', 'Profil favorable.', 'Votre probabilité estimée est proche ou inférieure à la moyenne de la population.'],
+                moderate: ['bg-amber-100 text-amber-800', 'text-amber-700', 'Attention requise.', 'Plusieurs facteurs augmentent votre probabilité par rapport à la moyenne.'],
+                high: ['bg-rose-100 text-rose-800', 'text-rose-700', 'Vigilance forte.', 'Votre profil présente une probabilité nettement supérieure à la moyenne.']
+            }[level];
+            const badge = $('riskBadge');
+            badge.className = `inline-block text-xs font-bold px-3 py-1 rounded-full ${styles[0]}`;
+            badge.textContent = LEVEL_FR[level];
+            $('riskSummary').innerHTML = `<strong class="${styles[1]}">${styles[2]}</strong> ${styles[3]}`;
+            $('riskBaseline').textContent = `Prévalence moyenne dans les données d'entraînement : ${(d.prevalence * 100).toFixed(1)} % (votre estimation : ×${(d.probability / d.prevalence).toFixed(1)}).`;
+
+            const st = $('saveStatus');
+            st.classList.remove('hidden');
+            if (d.saved) {
+                st.className = 'text-xs mt-3 px-3 py-2 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200';
+                st.textContent = `✓ Évaluation enregistrée anonymement (réf. ${d.id.slice(0, 8)}). Merci pour votre participation.`;
+            } else if (isExample) {
+                st.className = 'text-xs mt-3 px-3 py-2 rounded-lg bg-slate-100 text-slate-600 border border-slate-200';
+                st.textContent = 'Profil d\'exemple : non enregistré.';
+            } else {
+                st.className = 'text-xs mt-3 px-3 py-2 rounded-lg bg-slate-100 text-slate-600 border border-slate-200';
+                st.textContent = 'Non enregistré (consentement non donné).';
+            }
+            drawContributions(d.contributions, inputs);
+            generateAdvice(level, inputs, d.bmi, pct);
+        }
+
+        /* ---------- Explication (contributions EBM) ---------- */
+        function displayValue(name, inputs, bmi) {
+            if (name === 'Age') return $('Age_Category').selectedOptions[0].text;
+            if (name === 'BMI') return bmi.toFixed(1);
+            const el = $(name);
+            if (el && el.tagName === 'SELECT') return el.selectedOptions[0].text;
+            return String(inputs[name]);
+        }
+        function drawContributions(contribs, inputs) {
+            const bmi = inputs.Weight_kg / Math.pow(inputs.Height_cm / 100, 2);
+            const sorted = [...contribs].sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+            const labels = sorted.map(c => `${c.label} (${displayValue(c.name, inputs, bmi)})`);
+            const data = sorted.map(c => +c.score.toFixed(3));
+            if (contribChart) contribChart.destroy();
+            contribChart = new Chart($('contribChart').getContext('2d'), {
+                type: 'bar',
+                data: { labels, datasets: [{ data, backgroundColor: data.map(v => v >= 0 ? '#e11d48' : '#10b981'), borderRadius: 3 }] },
+                options: {
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false },
+                               tooltip: { callbacks: { label: c => `${c.parsed.x > 0 ? '+' : ''}${c.parsed.x} log-odds` } } },
+                    scales: { x: { title: { display: true, text: 'Contribution au score (log-odds)' }, grid: { color: '#f1f5f9' } },
+                              y: { ticks: { font: { size: 10 }, autoSkip: false }, grid: { display: false } } }
+                }
+            });
+            $('contribEmpty').classList.add('hidden');
+        }
+
+        /* ---------- Conseils ---------- */
+        function generateAdvice(level, inp, bmi, pct) {
+            const greenVeg = inp.Green_Vegetables_Consumption, friedPot = inp.FriedPotato_Consumption;
+            let html = '';
+            const card = (bg, border, title, color, text) => `
+                <div class="p-3 ${bg} border-l-4 ${border} rounded-r-xl">
+                    <span class="font-bold ${color[0]} block">${title}</span>
+                    <p class="${color[1]} mt-0.5">${text}</p>
+                </div>`;
+            if (level === 'high') {
+                html += card('bg-rose-50', 'border-rose-500', '🏥 Consultation Médicale Recommandée', ['text-rose-800', 'text-rose-700'],
+                    `Votre probabilité estimée est de ${pct.toFixed(1)} %. Effectuez un bilan cardiaque complet (pression artérielle, bilan lipidique, ECG).`);
+            } else if (level === 'moderate') {
+                html += card('bg-amber-50', 'border-amber-500', '🩺 Parlez-en à votre médecin', ['text-amber-800', 'text-amber-700'],
+                    'Évoquez ces résultats lors de votre prochain bilan de santé (tension artérielle, cholestérol, glycémie).');
+            }
+            if (inp.Exercise === 'No') {
+                html += card('bg-sky-50', 'border-sky-500', '🏃 Pratiquez une Activité Physique', ['text-sky-800', 'text-sky-700'],
+                    "Vous êtes actuellement sédentaire. L'OMS recommande au moins 150 minutes d'exercice d'intensité modérée (marche rapide, vélo, natation) par semaine.");
+            } else {
+                html += card('bg-emerald-50', 'border-emerald-500', "👍 Continuez l'Exercice Physique", ['text-emerald-800', 'text-emerald-700'],
+                    'Votre pratique régulière du sport contribue à réduire votre risque cardiovasculaire.');
+            }
+            if (bmi >= 25) {
+                html += card('bg-amber-50', 'border-amber-500', `⚖️ Gestion du Poids (BMI : ${bmi.toFixed(1)} kg/m²)`, ['text-amber-800', 'text-amber-700'],
+                    'Votre IMC indique un surpoids ou une obésité. Une perte de 5 à 10 % du poids corporel soulage nettement le système cardiovasculaire.');
+            }
+            if (greenVeg < 12) {
+                html += card('bg-emerald-50', 'border-emerald-500', '🥗 Augmentez les Légumes Verts', ['text-emerald-800', 'text-emerald-700'],
+                    `Vous en consommez ${greenVeg} fois/mois. Visez au moins 15 à 20 fois par mois pour profiter des fibres et antioxydants.`);
+            }
+            if (friedPot >= 8) {
+                html += card('bg-slate-100', 'border-slate-500', '🍳 Réduisez les Fritures', ['text-slate-800', 'text-slate-700'],
+                    `Fréquence élevée (${friedPot} fois/mois). Limitez-vous à moins de 4 fois par mois.`);
+            }
+            if (inp.Smoking_History === 'Yes') {
+                html += card('bg-rose-50', 'border-rose-400', '🚭 Arrêt du Tabac', ['text-rose-800', 'text-rose-700'],
+                    'Le tabagisme est un facteur de risque cardiovasculaire majeur. Envisagez un accompagnement pour arrêter (ou rester sans fumer).');
+            }
+            if (inp.Diabetes === 'Yes') {
+                html += card('bg-amber-50', 'border-amber-500', '🩸 Contrôle de la Glycémie', ['text-amber-800', 'text-amber-700'],
+                    'En raison de votre diabète, maintenez un suivi glycémique rigoureux avec votre médecin traitant.');
+            }
+            $('adviceList').innerHTML = html;
+        }
+
+        /* ---------- Démarrage ---------- */
+        async function loadModelInfo() {
+            try {
+                const m = await (await fetch('/api/model')).json();
+                if (m.is_demo) {
+                    const b = $('modelBanner');
+                    b.className = 'bg-amber-400 text-amber-950 text-xs text-center py-2 px-4 font-semibold';
+                    b.textContent = "MODÈLE DE DÉMONSTRATION entraîné sur des données synthétiques : les pourcentages n'ont aucune valeur clinique. Réentraînez avec le vrai dataset (train_ebm.py).";
+                }
+            } catch (e) { /* page ouverte sans serveur : l'erreur s'affichera au calcul */ }
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            updateBMI();
+            initGauge(0);
+            loadModelInfo();
+        });
+    </script>
+</body>
+</html>

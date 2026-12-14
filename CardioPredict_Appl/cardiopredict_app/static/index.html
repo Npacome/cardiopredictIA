@@ -437,10 +437,13 @@
         async function loadModelInfo() {
             try {
                 const m = await (await fetch('/api/model')).json();
+                const b = $('modelBanner');
                 if (m.is_demo) {
-                    const b = $('modelBanner');
                     b.className = 'bg-amber-400 text-amber-950 text-xs text-center py-2 px-4 font-semibold';
-                    b.textContent = "MODÈLE DE DÉMONSTRATION entraîné sur des données synthétiques : les pourcentages n'ont aucune valeur clinique. Réentraînez avec le vrai dataset (train_ebm.py).";
+                    b.textContent = "Version de démonstration (projet de fin d'études) : les résultats sont des estimations de test et n'ont aucune valeur médicale.";
+                } else {
+                    b.className = 'bg-cyan-50 text-cyan-900 text-xs text-center py-2 px-4 font-medium';
+                    b.textContent = "Outil de repérage du risque cardiovasculaire : il ne remplace pas un diagnostic médical. Consultez un professionnel de santé.";
                 }
             } catch (e) { /* page ouverte sans serveur : l'erreur s'affichera au calcul */ }
         }
